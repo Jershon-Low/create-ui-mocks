@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>UI Mock Canvas — Starter Shell</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* =========================================================================
+       STUDIO CHROME TOKENS (Canvas Backdrop & Toolbar — isolated from Mock UI)
+       ========================================================================= */
+    :root {
+      color-scheme: light dark;
+      --studio-bg: #121316;
+      --studio-dot: rgba(255, 255, 255, 0.08);
+      --studio-bar: rgba(22, 24, 29, 0.94);
+      --studio-surface: #1d2027;
+      --studio-border: rgba(255, 255, 255, 0.11);
+      --studio-ink: #f3f4f6;
+      --studio-muted: #9ca3af;
+      --studio-accent: #e07a5f;
+      --studio-focus: #f4a261;
+      --dur-instant: 90ms;
+      --dur-ui: 180ms;
+      --dur-panel: 260ms;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--studio-bg);
+      color: var(--studio-ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* =========================================================================
+       MOCK DESIGN TOKENS (Customize per product — Light + Dark isolated pairs)
+       ========================================================================= */
+    [data-artboard] {
+      --mock-bg: #f8f6f1;
+      --mock-surface: #ffffff;
+      --mock-subtle: #f1ede4;
+      --mock-border: #e2dccf;
+      --mock-ink: #1a1917;
+      --mock-ink-secondary: #534f46;
+      --mock-ink-muted: #706a5f;
+      --mock-accent: #c8553d;
+      --mock-accent-soft: #f9e6e1;
+      --mock-accent-ink: #ffffff;
+      --mock-success: #246a4f;
+      --mock-warning: #9a5b13;
+      --mock-danger: #b42318;
+      color-scheme: only light;
+      background: var(--mock-bg);
+      color: var(--mock-ink);
+    }
+
+    [data-studio-root][data-mock-theme="dark"] [data-artboard] {
+      --mock-bg: #151412;
+      --mock-surface: #1e1c19;
+      --mock-subtle: #282521;
+      --mock-border: #38332c;
+      --mock-ink: #f5f2eb;
+      --mock-ink-secondary: #c9c2b5;
+      --mock-ink-muted: #9e9688;
+      --mock-accent: #e57a62;
+      --mock-accent-soft: rgba(229, 122, 98, 0.16);
+      --mock-accent-ink: #171210;
+      --mock-success: #5cc99e;
+      --mock-warning: #eab661;
+      --mock-danger: #f97066;
+      color-scheme: only dark;
+      background: var(--mock-bg);
+      color: var(--mock-ink);
+    }
+
+    /* =========================================================================
+       STUDIO LAYOUT: TOOLBAR + CANVAS STAGE + FOCUS VIEWPORT
+       ========================================================================= */
+    [data-studio-root] {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    .studio-toolbar {
+      height: 52px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--studio-bar);
+      border-bottom: 1px solid var(--studio-border);
+      backdrop-filter: blur(10px);
+      z-index: 40;
+      user-select: none;
+    }
+
+    .studio-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .studio-pill-group {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+      gap: 2px;
+    }
+
+    .studio-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--studio-muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--dur-instant) var(--ease-out), color var(--dur-instant) var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .studio-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--studio-ink);
+    }
+
+    .studio-btn[aria-pressed="true"],
+    .studio-btn.is-active {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--studio-ink);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    .studio-btn-surface {
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+      color: var(--studio-ink);
+    }
+
+    .studio-select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--studio-border);
+      background: var(--studio-surface);
+      color: var(--studio-ink);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .studio-btn:focus-visible,
+    .studio-select:focus-visible,
+    .artboard-card:focus-visible,
+    [data-artboard] button:focus-visible,
+    [data-artboard] a:focus-visible {
+      outline: 2px solid var(--studio-focus);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================================
+       CANVAS OVERVIEW MODE (Pan & Zoom Infinite Drafting Board)
+       ========================================================================= */
+    .studio-stage {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background-color: var(--studio-bg);
+      background-image: radial-gradient(var(--studio-dot) 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      touch-action: none;
+    }
+
+    [data-studio-root][data-mode="canvas"] .studio-stage {
+      cursor: grab;
+    }
+
+    [data-studio-root][data-mode="canvas"] .studio-stage.is-panning {
+      cursor: grabbing;
+    }
+
+    .canvas-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      gap: 64px;
+      padding: 72px;
+      will-change: transform;
+    }
+
+    .canvas-world.has-rows {
+      flex-direction: column;
+      gap: 72px;
+    }
+
+    .canvas-row {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      gap: 64px;
+    }
+
+    .artboard-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .artboard-card:has([data-device="mobile"]) {
+      border-radius: 36px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 0 6px #23262e, 0 0 0 7px rgba(255, 255, 255, 0.14);
+    }
+
+    .artboard-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 2px;
+      font-size: 13px;
+      color: var(--studio-muted);
+      user-select: none;
+    }
+
+    .artboard-title {
+      font-weight: 600;
+      color: var(--studio-ink);
+    }
+
+    .artboard-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--studio-border);
+      color: var(--studio-muted);
+    }
+
+    .artboard-card {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      transition: box-shadow var(--dur-ui) var(--ease-out), transform var(--dur-ui) var(--ease-out);
+    }
+
+    [data-studio-root][data-mode="canvas"] .artboard-card {
+      cursor: pointer;
+    }
+
+    [data-studio-root][data-mode="canvas"] .artboard-card:hover {
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--studio-accent);
+    }
+
+    /* Prevent accidental inner clicks from firing while in canvas overview */
+    [data-studio-root][data-mode="canvas"] [data-artboard] {
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .artboard-hover-cta {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(18, 19, 22, 0.88);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity var(--dur-ui) var(--ease-out), transform var(--dur-ui) var(--ease-out);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    [data-studio-root][data-mode="canvas"] .artboard-card:hover .artboard-hover-cta {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       INTERACTIVE 1:1 FOCUS MODE (Click into page + zoomable)
+       ========================================================================= */
+    [data-studio-root][data-mode="focus"] .studio-stage {
+      overflow: auto;
+      touch-action: auto;
+      cursor: default;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 28px 24px 48px;
+    }
+
+    [data-studio-root][data-mode="focus"] .canvas-world {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      padding: 0;
+      gap: 0;
+      transform: none !important;
+    }
+
+    [data-studio-root][data-mode="focus"] .canvas-row {
+      display: contents;
+    }
+
+    [data-studio-root][data-mode="focus"] .artboard-shell {
+      display: none;
+    }
+
+    [data-studio-root][data-mode="focus"] .artboard-shell.is-focused {
+      display: flex;
+      align-items: center;
+    }
+
+    [data-studio-root][data-mode="focus"] .artboard-meta {
+      width: 100%;
+    }
+
+    [data-studio-root][data-mode="focus"] .artboard-hover-cta {
+      display: none;
+    }
+
+    [data-studio-root][data-mode="focus"] .artboard-card {
+      transform-origin: top center;
+      transform: scale(var(--focus-zoom, 1));
+    }
+
+    /* =========================================================================
+       STATE MATRIX SWITCHING (populated / loading / empty / error)
+       Hide non-matching views with !important so Tailwind .flex/.grid never leaks,
+       while preserving the active view's own display mode (flex/grid/block).
+       ========================================================================= */
+    [data-studio-root][data-mock-state="populated"] [data-state-view]:not([data-state-view="populated"]),
+    [data-studio-root][data-mock-state="loading"] [data-state-view]:not([data-state-view="loading"]),
+    [data-studio-root][data-mock-state="empty"] [data-state-view]:not([data-state-view="empty"]),
+    [data-studio-root][data-mock-state="error"] [data-state-view]:not([data-state-view="error"]) {
+      display: none !important;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div
+    data-studio-root
+    data-mode="canvas"
+    data-active-artboard="overview"
+    data-mock-theme="light"
+    data-mock-state="populated"
+    data-zoom="1"
+    data-focus-zoom="1"
+    data-pan-x="0"
+    data-pan-y="0"
+  >
+    <!-- STUDIO TOOLBAR -->
+    <header class="studio-toolbar" role="toolbar" aria-label="Mock Canvas Controls">
+      <div class="studio-group">
+        <span class="text-xs font-semibold tracking-wide uppercase text-[#e07a5f]">Mock Studio</span>
+        <span class="text-xs text-white/30">/</span>
+        <span class="text-xs font-medium text-white truncate max-w-[180px]" data-project-title>Editorial Starter</span>
+
+        <div class="studio-pill-group" role="group" aria-label="View Mode">
+          <button type="button" class="studio-btn is-active" data-action="mode-canvas" aria-pressed="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+            </svg>
+            Canvas
+          </button>
+          <button type="button" class="studio-btn" data-action="mode-focus" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+            Interactive
+          </button>
+        </div>
+
+        <select class="studio-select" data-action="select-artboard" aria-label="Jump to screen">
+          <option value="overview">01 — Overview</option>
+          <option value="library">02 — Library</option>
+        </select>
+      </div>
+
+      <div class="studio-group" aria-label="Zoom Controls">
+        <button type="button" class="studio-btn studio-btn-surface" data-action="zoom-out" aria-label="Zoom out">−</button>
+        <span class="text-xs font-mono tabular-nums text-white/80 min-w-[44px] text-center" data-zoom-readout>100%</span>
+        <button type="button" class="studio-btn studio-btn-surface" data-action="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" class="studio-btn studio-btn-surface" data-action="fit">Fit</button>
+      </div>
+
+      <div class="studio-group">
+        <select class="studio-select" data-action="select-state" aria-label="UI state">
+          <option value="populated">State: Populated</option>
+          <option value="loading">State: Loading</option>
+          <option value="empty">State: Empty</option>
+          <option value="error">State: Error</option>
+        </select>
+
+        <button type="button" class="studio-btn studio-btn-surface" data-action="toggle-theme" aria-label="Toggle mock light or dark theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <span data-theme-label>Light</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- PAN/ZOOM STAGE & ARTBOARDS -->
+    <main class="studio-stage" data-canvas-stage>
+      <div class="canvas-world" data-canvas-world>
+
+        <!-- ARTBOARD 1: OVERVIEW -->
+        <div class="artboard-shell" data-artboard-shell="overview">
+          <div class="artboard-meta">
+            <span class="artboard-title">01 — Overview</span>
+            <span class="artboard-badge">Desktop · 1080 × 720</span>
+          </div>
+          <div class="artboard-card" tabindex="0" role="button" aria-label="Open Overview in interactive mode">
+            <span class="artboard-hover-cta">Click to interact →</span>
+            <section
+              data-artboard="overview"
+              data-artboard-title="01 — Overview"
+              data-device="desktop"
+              style="width: 1080px; min-height: 720px; background: var(--mock-bg); color: var(--mock-ink);"
+              class="flex flex-col"
+            >
+              <!-- Mock Top Navigation -->
+              <div style="border-bottom: 1px solid var(--mock-border); background: var(--mock-surface);" class="h-14 px-6 flex items-center justify-between">
+                <div class="flex items-center gap-6">
+                  <div class="flex items-center gap-2.5 font-semibold text-sm tracking-tight">
+                    <span style="background: var(--mock-accent); color: var(--mock-accent-ink);" class="w-7 h-7 rounded-lg inline-flex items-center justify-center font-bold text-xs">M</span>
+                    <span>Starter Workspace</span>
+                  </div>
+                  <nav class="flex items-center gap-1" aria-label="Primary">
+                    <button type="button" data-nav-target="overview" style="background: var(--mock-accent-soft); color: var(--mock-accent);" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Overview</button>
+                    <button type="button" data-nav-target="library" style="color: var(--mock-ink-secondary);" class="px-3 py-1.5 rounded-lg text-xs font-medium hover:opacity-80">Library</button>
+                  </nav>
+                </div>
+                <button type="button" data-nav-target="library" style="background: var(--mock-accent); color: var(--mock-accent-ink);" class="px-3.5 py-2 rounded-lg text-xs font-semibold">New Entry</button>
+              </div>
+
+              <!-- Mock Content Body -->
+              <div class="p-8 flex-1">
+                <div data-state-view="populated" class="space-y-6">
+                  <div>
+                    <p style="color: var(--mock-ink-muted);" class="text-xs font-medium uppercase tracking-wider">Weekly Pulse</p>
+                    <h1 class="text-2xl font-semibold tracking-tight mt-1">Production Overview</h1>
+                  </div>
+                  <div class="grid grid-cols-3 gap-4">
+                    <div style="background: var(--mock-surface); border: 1px solid var(--mock-border);" class="p-5 rounded-xl">
+                      <div style="color: var(--mock-ink-muted);" class="text-xs">Active Items</div>
+                      <div class="text-2xl font-semibold tabular-nums mt-2">24</div>
+                    </div>
+                    <div style="background: var(--mock-surface); border: 1px solid var(--mock-border);" class="p-5 rounded-xl">
+                      <div style="color: var(--mock-ink-muted);" class="text-xs">In Review</div>
+                      <div class="text-2xl font-semibold tabular-nums mt-2">6</div>
+                    </div>
+                    <div style="background: var(--mock-surface); border: 1px solid var(--mock-border);" class="p-5 rounded-xl">
+                      <div style="color: var(--mock-ink-muted);" class="text-xs">Shipped This Month</div>
+                      <div class="text-2xl font-semibold tabular-nums mt-2">18</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div data-state-view="loading" class="space-y-4" aria-busy="true">
+                  <div style="background: var(--mock-subtle);" class="h-7 w-48 rounded-md"></div>
+                  <div class="grid grid-cols-3 gap-4">
+                    <div style="background: var(--mock-subtle);" class="h-24 rounded-xl"></div>
+                    <div style="background: var(--mock-subtle);" class="h-24 rounded-xl"></div>
+                    <div style="background: var(--mock-subtle);" class="h-24 rounded-xl"></div>
+                  </div>
+                </div>
+
+                <div data-state-view="empty" style="background: var(--mock-surface); border: 1px dashed var(--mock-border);" class="p-12 rounded-xl text-center space-y-3">
+                  <h2 class="text-base font-semibold">No entries yet</h2>
+                  <p style="color: var(--mock-ink-muted);" class="text-xs max-w-sm mx-auto">Create your first entry to populate this overview and track progress across tabs.</p>
+                  <button type="button" data-nav-target="library" style="background: var(--mock-accent); color: var(--mock-accent-ink);" class="px-4 py-2 rounded-lg text-xs font-semibold">Create First Entry</button>
+                </div>
+
+                <div data-state-view="error" style="background: var(--mock-surface); border: 1px solid var(--mock-danger);" class="p-6 rounded-xl flex items-center justify-between gap-4">
+                  <div>
+                    <h2 style="color: var(--mock-danger);" class="text-sm font-semibold">Could not load workspace metrics</h2>
+                    <p style="color: var(--mock-ink-secondary);" class="text-xs mt-1">The upstream sync timed out. Your local edits are preserved.</p>
+                  </div>
+                  <button type="button" style="border: 1px solid var(--mock-border);" class="px-3.5 py-2 rounded-lg text-xs font-semibold">Retry</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- ARTBOARD 2: LIBRARY -->
+        <div class="artboard-shell" data-artboard-shell="library">
+          <div class="artboard-meta">
+            <span class="artboard-title">02 — Library</span>
+            <span class="artboard-badge">Desktop · 1080 × 720</span>
+          </div>
+          <div class="artboard-card" tabindex="0" role="button" aria-label="Open Library in interactive mode">
+            <span class="artboard-hover-cta">Click to interact →</span>
+            <section
+              data-artboard="library"
+              data-artboard-title="02 — Library"
+              data-device="desktop"
+              style="width: 1080px; min-height: 720px; background: var(--mock-bg); color: var(--mock-ink);"
+              class="flex flex-col"
+            >
+              <div style="border-bottom: 1px solid var(--mock-border); background: var(--mock-surface);" class="h-14 px-6 flex items-center justify-between">
+                <div class="flex items-center gap-6">
+                  <div class="flex items-center gap-2.5 font-semibold text-sm tracking-tight">
+                    <span style="background: var(--mock-accent); color: var(--mock-accent-ink);" class="w-7 h-7 rounded-lg inline-flex items-center justify-center font-bold text-xs">M</span>
+                    <span>Starter Workspace</span>
+                  </div>
+                  <nav class="flex items-center gap-1" aria-label="Primary">
+                    <button type="button" data-nav-target="overview" style="color: var(--mock-ink-secondary);" class="px-3 py-1.5 rounded-lg text-xs font-medium hover:opacity-80">Overview</button>
+                    <button type="button" data-nav-target="library" style="background: var(--mock-accent-soft); color: var(--mock-accent);" class="px-3 py-1.5 rounded-lg text-xs font-semibold">Library</button>
+                  </nav>
+                </div>
+                <button type="button" data-nav-target="overview" style="border: 1px solid var(--mock-border);" class="px-3.5 py-2 rounded-lg text-xs font-medium">Back to Overview</button>
+              </div>
+
+              <div class="p-8 flex-1">
+                <div data-state-view="populated" class="space-y-4">
+                  <h1 class="text-2xl font-semibold tracking-tight">Library Items</h1>
+                  <div style="background: var(--mock-surface); border: 1px solid var(--mock-border);" class="rounded-xl divide-y" >
+                    <div style="border-color: var(--mock-border);" class="px-5 py-4 flex items-center justify-between text-sm">
+                      <span class="font-medium">Q4 Brand Refresh</span>
+                      <span style="color: var(--mock-ink-muted);" class="text-xs tabular-nums">Updated 2h ago</span>
+                    </div>
+                    <div style="border-color: var(--mock-border);" class="px-5 py-4 flex items-center justify-between text-sm">
+                      <span class="font-medium">Onboarding Tab Redesign</span>
+                      <span style="color: var(--mock-ink-muted);" class="text-xs tabular-nums">Updated Yesterday</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div data-state-view="loading" class="space-y-3" aria-busy="true">
+                  <div style="background: var(--mock-subtle);" class="h-14 rounded-xl"></div>
+                  <div style="background: var(--mock-subtle);" class="h-14 rounded-xl"></div>
+                </div>
+
+                <div data-state-view="empty" style="background: var(--mock-surface); border: 1px dashed var(--mock-border);" class="p-12 rounded-xl text-center">
+                  <p style="color: var(--mock-ink-muted);" class="text-sm">Your library is empty.</p>
+                </div>
+
+                <div data-state-view="error" style="background: var(--mock-surface); border: 1px solid var(--mock-danger);" class="p-6 rounded-xl">
+                  <p style="color: var(--mock-danger);" class="text-sm font-semibold">Failed to load library items.</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const root = document.querySelector('[data-studio-root]');
+      const stage = document.querySelector('[data-canvas-stage]');
+      const world = document.querySelector('[data-canvas-world]');
+      const zoomReadout = document.querySelector('[data-zoom-readout]');
+      const themeLabel = document.querySelector('[data-theme-label]');
+      const btnCanvas = document.querySelector('[data-action="mode-canvas"]');
+      const btnFocus = document.querySelector('[data-action="mode-focus"]');
+      const artboardSelect = document.querySelector('[data-action="select-artboard"]');
+      const stateSelect = document.querySelector('[data-action="select-state"]');
+      const shells = Array.from(document.querySelectorAll('[data-artboard-shell]'));
+
+      const state = {
+        mode: root.getAttribute('data-mode') || 'canvas',
+        activeId: shells[0]?.getAttribute('data-artboard-shell') || '',
+        canvasZoom: 1,
+        panX: 0,
+        panY: 0,
+        focusZoom: 1,
+        theme: root.getAttribute('data-mock-theme') || 'light',
+        mockState: root.getAttribute('data-mock-state') || 'populated',
+      };
+
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+      function syncArtboardSelectOptions() {
+        if (!artboardSelect) return;
+        artboardSelect.innerHTML = '';
+        for (const shell of shells) {
+          const id = shell.getAttribute('data-artboard-shell');
+          const board = shell.querySelector('[data-artboard]');
+          const title = board?.getAttribute('data-artboard-title') || id;
+          const opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = title;
+          artboardSelect.appendChild(opt);
+        }
+        artboardSelect.value = state.activeId;
+      }
+
+      function render() {
+        root.setAttribute('data-mode', state.mode);
+        root.setAttribute('data-active-artboard', state.activeId);
+        root.setAttribute('data-mock-theme', state.theme);
+        root.setAttribute('data-mock-state', state.mockState);
+        root.setAttribute('data-zoom', state.canvasZoom.toFixed(3));
+        root.setAttribute('data-focus-zoom', state.focusZoom.toFixed(3));
+        root.setAttribute('data-pan-x', Math.round(state.panX));
+        root.setAttribute('data-pan-y', Math.round(state.panY));
+
+        if (btnCanvas && btnFocus) {
+          const isCanvas = state.mode === 'canvas';
+          btnCanvas.classList.toggle('is-active', isCanvas);
+          btnCanvas.setAttribute('aria-pressed', String(isCanvas));
+          btnFocus.classList.toggle('is-active', !isCanvas);
+          btnFocus.setAttribute('aria-pressed', String(!isCanvas));
+        }
+
+        if (artboardSelect && artboardSelect.value !== state.activeId) {
+          artboardSelect.value = state.activeId;
+        }
+        if (stateSelect && stateSelect.value !== state.mockState) {
+          stateSelect.value = state.mockState;
+        }
+        if (themeLabel) {
+          themeLabel.textContent = state.theme === 'dark' ? 'Dark' : 'Light';
+        }
+
+        for (const shell of shells) {
+          const isFocused = shell.getAttribute('data-artboard-shell') === state.activeId;
+          shell.classList.toggle('is-focused', isFocused);
+        }
+
+        if (state.mode === 'canvas') {
+          world.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.canvasZoom})`;
+          if (zoomReadout) zoomReadout.textContent = `${Math.round(state.canvasZoom * 100)}%`;
+        } else {
+          root.style.setProperty('--focus-zoom', String(state.focusZoom));
+          if (zoomReadout) zoomReadout.textContent = `${Math.round(state.focusZoom * 100)}%`;
+        }
+      }
+
+      function fitCanvas() {
+        if (state.mode === 'focus') {
+          state.focusZoom = 1;
+          render();
+          return;
+        }
+        const stageRect = stage.getBoundingClientRect();
+        const worldW = world.scrollWidth || 1200;
+        const worldH = world.scrollHeight || 800;
+        const pad = 48;
+        const scaleX = (stageRect.width - pad) / worldW;
+        const scaleY = (stageRect.height - pad) / worldH;
+        state.canvasZoom = clamp(Math.min(scaleX, scaleY, 1), 0.15, 1.5);
+        state.panX = Math.max(24, (stageRect.width - worldW * state.canvasZoom) / 2);
+        state.panY = Math.max(24, (stageRect.height - worldH * state.canvasZoom) / 2);
+        render();
+      }
+
+      function zoomBy(factor, anchorX, anchorY) {
+        if (state.mode === 'focus') {
+          state.focusZoom = clamp(state.focusZoom * factor, 0.4, 2.5);
+          render();
+          return;
+        }
+        const stageRect = stage.getBoundingClientRect();
+        const cx = anchorX ?? stageRect.width / 2;
+        const cy = anchorY ?? stageRect.height / 2;
+        const prev = state.canvasZoom;
+        const next = clamp(prev * factor, 0.15, 2.5);
+        const ratio = next / prev;
+        state.panX = cx - (cx - state.panX) * ratio;
+        state.panY = cy - (cy - state.panY) * ratio;
+        state.canvasZoom = next;
+        render();
+      }
+
+      function focusArtboard(id) {
+        if (!shells.some((s) => s.getAttribute('data-artboard-shell') === id)) return;
+        state.activeId = id;
+        state.mode = 'focus';
+        state.focusZoom = 1;
+        stage.scrollTop = 0;
+        stage.scrollLeft = 0;
+        render();
+      }
+
+      function showCanvas() {
+        state.mode = 'canvas';
+        render();
+        requestAnimationFrame(fitCanvas);
+      }
+
+      // Pan drag handling in Canvas mode
+      let isDragging = false;
+      let dragMoved = false;
+      let startX = 0;
+      let startY = 0;
+      let startPanX = 0;
+      let startPanY = 0;
+
+      stage.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'canvas' || e.button !== 0) return;
+        isDragging = true;
+        dragMoved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        startPanX = state.panX;
+        startPanY = state.panY;
+        stage.classList.add('is-panning');
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging || state.mode !== 'canvas') return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) dragMoved = true;
+        if (dragMoved) {
+          state.panX = startPanX + dx;
+          state.panY = startPanY + dy;
+          render();
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!isDragging) return;
+        isDragging = false;
+        stage.classList.remove('is-panning');
+      });
+
+      // Wheel zoom in Canvas mode; Ctrl/Cmd+Wheel (pinch) zoom in Focus mode
+      stage.addEventListener(
+        'wheel',
+        (e) => {
+          if (state.mode === 'canvas') {
+            e.preventDefault();
+            const rect = stage.getBoundingClientRect();
+            const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+            zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
+          } else if (state.mode === 'focus' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+            zoomBy(factor);
+          }
+        },
+        { passive: false }
+      );
+
+      // Click an artboard card in Canvas mode -> zoom smoothly into Interactive Focus mode
+      for (const shell of shells) {
+        const id = shell.getAttribute('data-artboard-shell');
+        const card = shell.querySelector('.artboard-card');
+        if (!card) continue;
+        card.addEventListener('click', () => {
+          if (state.mode !== 'canvas' || dragMoved) return;
+          focusArtboard(id);
+        });
+        card.addEventListener('keydown', (e) => {
+          if (state.mode === 'canvas' && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            focusArtboard(id);
+          }
+        });
+      }
+
+      // Live in-mock navigation via data-nav-target="..."
+      document.addEventListener('click', (e) => {
+        if (state.mode !== 'focus') return;
+        const navEl = e.target.closest('[data-nav-target]');
+        if (!navEl) return;
+        const targetId = navEl.getAttribute('data-nav-target');
+        if (targetId) {
+          e.preventDefault();
+          focusArtboard(targetId);
+        }
+      });
+
+      // Toolbar actions
+      btnCanvas?.addEventListener('click', showCanvas);
+      btnFocus?.addEventListener('click', () => focusArtboard(state.activeId));
+      document.querySelector('[data-action="zoom-in"]')?.addEventListener('click', () => zoomBy(1.2));
+      document.querySelector('[data-action="zoom-out"]')?.addEventListener('click', () => zoomBy(1 / 1.2));
+      document.querySelector('[data-action="fit"]')?.addEventListener('click', fitCanvas);
+      document.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        render();
+      });
+      stateSelect?.addEventListener('change', (e) => {
+        state.mockState = e.target.value;
+        render();
+      });
+      artboardSelect?.addEventListener('change', (e) => {
+        focusArtboard(e.target.value);
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.matches('input, textarea, select')) return;
+        if (e.key === 'Escape' && state.mode === 'focus') {
+          showCanvas();
+        } else if (e.key === '=' || e.key === '+') {
+          zoomBy(1.2);
+        } else if (e.key === '-') {
+          zoomBy(1 / 1.2);
+        } else if (e.key === '0') {
+          fitCanvas();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.mode === 'canvas') fitCanvas();
+      });
+
+      // Programmatic hook for automated screenshot & audit scripts
+      window.MockStudio = {
+        showCanvas,
+        focus: focusArtboard,
+        fit: fitCanvas,
+        setTheme: (t) => {
+          state.theme = t;
+          render();
+        },
+        setState: (s) => {
+          state.mockState = s;
+          render();
+        },
+        getArtboards: () => shells.map((s) => s.getAttribute('data-artboard-shell')),
+      };
+
+      syncArtboardSelectOptions();
+      render();
+      requestAnimationFrame(fitCanvas);
+    })();
+  </script>
+</body>
+</html>
