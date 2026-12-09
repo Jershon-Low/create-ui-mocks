@@ -306,6 +306,186 @@ class TestUiMocksTooling(unittest.TestCase):
             self.assertEqual(audit["unauthorizedExternalUrls"], [])
             self.assertTrue(audit["passed"], f"Expected pass with --allow-external: {audit}")
 
+    def test_mobile_toolbar_has_no_overflow_or_overlapping_controls(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(
+                viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True
+            )
+            page.goto(CANVAS_SHELL.as_uri(), wait_until="domcontentloaded")
+            page.wait_for_selector("[data-studio-root]")
+            page.wait_for_timeout(150)
+
+            metrics = page.evaluate(
+                """() => {
+                const vw = window.innerWidth;
+                const bar = document.querySelector('.studio-toolbar');
+                const barRect = bar.getBoundingClientRect();
+                const visibleControls = Array.from(
+                  document.querySelectorAll('.studio-toolbar button, .studio-toolbar select, .studio-zoom-group button')
+                ).filter(el => {
+                  const cs = getComputedStyle(el);
+                  const r = el.getBoundingClientRect();
+                  return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+                }).map(el => {
+                  const r = el.getBoundingClientRect();
+                  return {
+                    action: el.getAttribute('data-action') || el.textContent.trim(),
+                    left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+                    w: r.width, h: r.height
+                  };
+                });
+
+                const overlaps = [];
+                for (let i = 0; i < visibleControls.length; i++) {
+                  for (let j = i + 1; j < visibleControls.length; j++) {
+                    const a = visibleControls[i], b = visibleControls[j];
+                    const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                    const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                    if (ox > 1 && oy > 1) overlaps.push([a.action, b.action]);
+                  }
+                }
+                const outOfBounds = visibleControls.filter(c => c.left < -1 || c.right > vw + 1);
+                return {
+                  vw,
+                  barScrollW: bar.scrollWidth,
+                  barClientW: bar.clientWidth,
+                  overlaps,
+                  outOfBounds,
+                  controls: visibleControls,
+                };
+            }"""
+            )
+
+            self.assertLessEqual(
+                metrics["barScrollW"],
+                metrics["barClientW"] + 1,
+                f"Mobile toolbar overflows horizontally: {metrics}",
+            )
+            self.assertEqual(metrics["overlaps"], [], f"Overlapping controls: {metrics['overlaps']}")
+            self.assertEqual(metrics["outOfBounds"], [], f"Clipped controls: {metrics['outOfBounds']}")
+
+            # Mobile options toggle reveals State & Theme controls cleanly within viewport
+            toggle_btn = page.locator('[data-action="toggle-mobile-controls"]')
+            self.assertTrue(toggle_btn.is_visible(), "Expected mobile options toggle button")
+            toggle_btn.click()
+            self.assertTrue(page.locator('[data-action="toggle-theme"]').is_visible())
+            self.assertTrue(page.locator('[data-action="select-state"]').is_visible())
+
+            theme_box = page.locator('[data-action="toggle-theme"]').bounding_box()
+            self.assertGreaterEqual(theme_box["x"], 0)
+            self.assertLessEqual(theme_box["x"] + theme_box["width"], 376)
+
+            browser.close()
+
+    def test_mobile_focus_mode_fits_viewport_without_left_clipping_and_zooms_cleanly(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(
+                viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True
+            )
+            page.goto(CANVAS_SHELL.as_uri(), wait_until="domcontentloaded")
+            page.wait_for_selector("[data-studio-root]")
+            page.wait_for_timeout(150)
+
+            # In mobile canvas overview, artboards should be readable (>25% zoom, not 15% slivers)
+            canvas_zoom = float(page.get_attribute("[data-studio-root]", "data-zoom"))
+            self.assertGreaterEqual(
+                canvas_zoom, 0.28, f"Mobile canvas overview artboards too tiny: {canvas_zoom}"
+            )
+
+            # Tap/click first artboard to enter interactive focus mode
+            page.locator("[data-artboard]").first.click()
+            page.wait_for_timeout(120)
+            self.assertEqual(page.get_attribute("[data-studio-root]", "data-mode"), "focus")
+
+            # Should auto-fit the 1080px desktop board into 375px mobile width without negative left clipping
+            fit_metrics = page.evaluate(
+                """() => {
+                const card = document.querySelector('.artboard-shell.is-focused .artboard-card');
+                const r = card.getBoundingClientRect();
+                return { left: r.left, right: r.right, width: r.width, vw: window.innerWidth };
+            }"""
+            )
+            self.assertGreaterEqual(fit_metrics["left"], -1, f"Left clipped: {fit_metrics}")
+            self.assertLessEqual(fit_metrics["right"], 376, f"Right clipped: {fit_metrics}")
+            self.assertGreaterEqual(fit_metrics["width"], 300, f"Focus card double-shrunk: {fit_metrics}")
+
+            # Zoom in multiple times past viewport width -> left edge must stay >= 0 (never unscrollable negative)
+            for _ in range(5):
+                page.click('[data-action="zoom-in"]')
+            zoomed_metrics = page.evaluate(
+                """() => {
+                const stage = document.querySelector('[data-canvas-stage]');
+                const card = document.querySelector('.artboard-shell.is-focused .artboard-card');
+                const r = card.getBoundingClientRect();
+                return {
+                  left: r.left,
+                  width: r.width,
+                  stageScrollW: stage.scrollWidth,
+                  stageClientW: stage.clientWidth,
+                  focusZoom: parseFloat(document.querySelector('[data-studio-root]').getAttribute('data-focus-zoom'))
+                };
+            }"""
+            )
+            self.assertGreaterEqual(zoomed_metrics["left"], -1, f"Zoomed card left clipped negative: {zoomed_metrics}")
+            self.assertGreater(zoomed_metrics["stageScrollW"], zoomed_metrics["stageClientW"])
+
+            # Fit button resets back cleanly within mobile viewport
+            page.click('[data-action="fit"]')
+            after_fit = page.evaluate(
+                """() => {
+                const card = document.querySelector('.artboard-shell.is-focused .artboard-card');
+                const r = card.getBoundingClientRect();
+                return { left: r.left, right: r.right };
+            }"""
+            )
+            self.assertGreaterEqual(after_fit["left"], -1)
+            self.assertLessEqual(after_fit["right"], 376)
+
+            browser.close()
+
+    def test_mobile_two_finger_pinch_to_zoom(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(
+                viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True
+            )
+            page.goto(CANVAS_SHELL.as_uri(), wait_until="domcontentloaded")
+            page.wait_for_selector("[data-studio-root]")
+            page.wait_for_timeout(150)
+
+            zoom_before = float(page.get_attribute("[data-studio-root]", "data-zoom"))
+
+            # Dispatch a 2-finger pinch-out gesture via PointerEvents on the stage
+            page.evaluate(
+                """() => {
+                const stage = document.querySelector('[data-canvas-stage]');
+                const emit = (target, type, id, x, y) => {
+                  target.dispatchEvent(new PointerEvent(type, {
+                    bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch',
+                    isPrimary: id === 1, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+                    clientX: x, clientY: y
+                  }));
+                };
+                emit(stage, 'pointerdown', 1, 150, 400);
+                emit(stage, 'pointerdown', 2, 225, 400);
+                emit(window, 'pointermove', 1, 90, 400);
+                emit(window, 'pointermove', 2, 285, 400);
+                emit(window, 'pointerup', 1, 90, 400);
+                emit(window, 'pointerup', 2, 285, 400);
+            }"""
+            )
+
+            zoom_after = float(page.get_attribute("[data-studio-root]", "data-zoom"))
+            self.assertGreater(
+                zoom_after,
+                zoom_before * 1.2,
+                f"Expected pinch-out to increase canvas zoom: before={zoom_before}, after={zoom_after}",
+            )
+
+            browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()
