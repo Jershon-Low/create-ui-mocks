@@ -267,6 +267,24 @@ class TestUiMocksTooling(unittest.TestCase):
             skill_md.index("Stage 3: Build the Full Multi-Page Canvas Artifact"),
         )
 
+        # Stage 2 asks mobile vs web (or both) when locking styles
+        stage2_slice = skill_md[
+            skill_md.index("Stage 2: Style Mocks & Theme Lock") : skill_md.index(
+                "Stage 3: Build the Full Multi-Page Canvas Artifact"
+            )
+        ].lower()
+        self.assertIn("mobile", stage2_slice)
+        self.assertIn("web", stage2_slice)
+
+        # Independent critic subagent + bundled critic prompt
+        critic_prompt = SKILL_DIR / "references" / "critic-prompt.md"
+        self.assertTrue(critic_prompt.exists(), f"Missing {critic_prompt}")
+        self.assertIn("critic-prompt.md", skill_md)
+
+        # 4 rounds recommended + ask permission for more rounds if not confident
+        self.assertIn("recommended", skill_md.lower())
+        self.assertIn("permission", skill_md.lower())
+
     def test_render_mock_allow_external_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -485,6 +503,70 @@ class TestUiMocksTooling(unittest.TestCase):
             )
 
             browser.close()
+
+    def test_render_mock_captures_mobile_states_and_verifies_nav_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            proc = subprocess.run(
+                [sys.executable, str(RENDER_SCRIPT), str(CANVAS_SHELL), "--out", str(tmp_path)],
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}\nstdout: {proc.stdout}")
+
+            self.assertTrue((tmp_path / "canvas-overview.png").exists())
+            self.assertTrue((tmp_path / "canvas-overview-mobile.png").exists())
+            self.assertTrue((tmp_path / "focus-overview-light-loading.png").exists())
+            self.assertTrue((tmp_path / "focus-overview-light-empty.png").exists())
+            self.assertTrue((tmp_path / "focus-overview-light-error.png").exists())
+
+            audit = json.loads((tmp_path / "audit.json").read_text(encoding="utf-8"))
+            self.assertTrue(audit.get("mobileToolbarOk"), f"Mobile toolbar check failed: {audit}")
+            self.assertEqual(audit.get("brokenNavTargets"), [])
+            self.assertGreaterEqual(audit.get("verifiedNavTransitions", 0), 2)
+            self.assertEqual(audit.get("lowContrast"), [], f"Unexpected low contrast: {audit.get('lowContrast')}")
+            self.assertEqual(audit.get("overlaps"), [], f"Unexpected overlaps: {audit.get('overlaps')}")
+            self.assertTrue(audit["passed"], f"Expected clean audit on starter shell: {audit}")
+
+    def test_render_mock_catches_low_contrast_overlaps_and_broken_nav_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            bad_html = tmp_path / "defective-mock.html"
+            bad_html.write_text(
+                """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+</head>
+<body>
+  <div data-studio-root data-mode="canvas" data-mock-theme="light" data-mock-state="populated">
+    <section data-artboard="home" data-artboard-title="Home" style="position: relative; width: 600px; height: 400px; background: #ffffff; color: #111111;">
+      <p style="font-size: 14px; color: #cccccc; background: #ffffff;">Low contrast unreadable gray text</p>
+      <button type="button" data-nav-target="missing-tab" style="position: absolute; left: 20px; top: 80px; width: 120px; height: 36px; background: #111111; color: #ffffff;">Broken Link</button>
+      <button type="button" style="position: absolute; left: 40px; top: 86px; width: 120px; height: 36px; background: #111111; color: #ffffff;">Overlapping Button</button>
+    </section>
+  </div>
+</body>
+</html>""",
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "out"
+            proc = subprocess.run(
+                [sys.executable, str(RENDER_SCRIPT), str(bad_html), "--out", str(out_dir)],
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            self.assertEqual(proc.returncode, 0, f"stderr: {proc.stderr}")
+            audit = json.loads((out_dir / "audit.json").read_text(encoding="utf-8"))
+            self.assertFalse(audit["passed"])
+            self.assertGreaterEqual(len(audit.get("lowContrast", [])), 1, f"Missed low contrast: {audit}")
+            self.assertGreaterEqual(len(audit.get("overlaps", [])), 1, f"Missed overlaps: {audit}")
+            self.assertTrue(
+                any(b.get("target") == "missing-tab" for b in audit.get("brokenNavTargets", [])),
+                f"Missed broken nav target: {audit}",
+            )
 
 
 if __name__ == "__main__":
