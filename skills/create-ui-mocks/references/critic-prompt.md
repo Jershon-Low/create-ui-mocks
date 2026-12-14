@@ -17,7 +17,7 @@ You are an independent, demanding UI/UX & visual craft critic reviewing a render
   - `<path/to/canvas-overview-mobile.png>`
   - `<path/to/focus-*-light.png>`
   - `<path/to/focus-*-dark.png>`
-  - `<path/to/focus-*-loading|empty|error.png>`
+  - `<path/to/focus-<stateful-artboard>-<theme>-loading|empty|error.png>` *(Stage 4 / whenever `[data-state-view]` is present)*
 
 ## Required Inspection Steps
 1. Read `<path/to/audit.json>` and `references/critique-rubric.md`.
@@ -31,7 +31,7 @@ You are an independent, demanding UI/UX & visual craft critic reviewing a render
 
 ### 1. Automated Audit Check
 - `audit.json` passed: [true/false]
-- Any failures (low contrast, overlaps, broken nav targets, overflow, tiny text, mobile toolbar, CSP): [list or "None"]
+- Any failures (low contrast, overlaps, broken nav targets, overflow, tiny text, tiny mobile targets, empty SVGs, CSS isolation / duplicate IDs, failed requests, mobile toolbar, CSP): [list or "None"]
 
 ### 2. UI/UX Rigor & Theme Fidelity Findings
 - List each defect by exact **artboard + theme + location** (tab logic, icon consistency, spacing rhythm, alignment, state clarity, mobile readability, or drift from locked Stage 2 theme).

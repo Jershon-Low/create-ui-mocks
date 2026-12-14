@@ -8,8 +8,8 @@ Run this rubric against `audit.json` and the **actual rendered PNG screenshots**
 
 Before showing Style Mocks to the user, verify on the rendered Light + Dark + Mobile screenshots:
 - Artboards match the user's chosen form factor (**Web, Mobile, or Both**) and show real **color swatches, typography scale, tab bar + icon specimen, core buttons/inputs/cards, and a compact domain vignette** (never bare color squares).
-- Multiple style tiles (2–3 directions) are **genuinely distinct** in neutral temperature, density, and personality—not the same layout with a swapped accent hex.
-- `audit.json` passes programmatic WCAG 2.1 contrast (`>= 4.5:1` normal / `>= 3.0:1` large) in both Light and Dark modes, zero overlaps, and clean mobile toolbar layout.
+- Multiple style tiles (`2–3` default directions, or `4` when using the opt-in parallel theming workflow) share the same domain vignette & tab parity while remaining **genuinely distinct** in neutral temperature, density, typography, and personality—with zero CSS/token bleed between tiles in Light or Dark mode.
+- `audit.json` reports `"passed": true`: programmatic WCAG 2.1 contrast (`>= 4.5:1` normal / `>= 3.0:1` large) in both Light and Dark modes, `cssIsolationViolations: []`, `duplicateIds: []`, `duplicateArtboards: []`, `shellMismatches: []`, `tinyTargets: []`, `emptySvgs: []`, zero overlaps, and clean mobile toolbar/popover layout.
 
 ---
 
@@ -18,12 +18,12 @@ Before showing Style Mocks to the user, verify on the rendered Light + Dark + Mo
 | Dimension | Pass Criteria | Common Failure to Catch |
 |---|---|---|
 | **Theme Fidelity** | Every full-page artboard strictly follows the locked Stage 2 Style Mock `--mock-*` tokens, typography scale, radii, elevation, and tab treatment. | Drifting accent colors, mixed corner radii, or ignoring the approved style tile. |
-| **Tab & Navigation Logic** | Tabs map to distinct user mental models in workflow order; active state is unmistakable; 1 clear primary CTA per screen; `audit.json` confirms `brokenNavTargets: []` and live `verifiedNavTransitions > 0`. | Duplicate/overlapping tabs ("Dashboard" + "Overview"), competing primary buttons, dead `data-nav-target` links. |
+| **Tab & Navigation Logic** | Tabs map to distinct user mental models in workflow order; active state is unmistakable; 1 clear primary CTA per screen; `audit.json` confirms `brokenNavTargets: []` and—for **Stage 3/4 full-page mocks only**—live `verifiedNavTransitions > 0` *(Stage 2 style mocks omit `data-nav-target` on specimen tabs)*. | Duplicate/overlapping tabs ("Dashboard" + "Overview"), competing primary buttons, dead `data-nav-target` links. |
 | **Iconography Coherence** | Inline SVGs share one `24×24` grid, stroke weight (`1.75` or `2`), linecap/linejoin, and optical size (`16–20px`); primary nav tabs always pair icons with clear labels. | Mixing filled & thin icons randomly, emojis used as UI icons, unlabeled mystery icons. |
 | **Typography & Spacing Rhythm** | Clear 4-step scale (display, heading, body, meta); `>= 12px` floor everywhere; `tabular-nums` on aligned numbers/times/prices; disciplined `4/8/12/16/24/32px` rhythm with generous padding and zero overlapping controls (`overlaps: []`). | Cramped `p-2` cards, inconsistent gutter widths, tiny `10px` badges, colliding buttons/labels. |
 | **WCAG Contrast & Dual Polarity** | `audit.json` confirms `lowContrast: []` (`>= 4.5:1` normal text, `>= 3.0:1` large text) in **both** Light and Dark modes; every color routed through `--mock-*` tokens. | Washed-out gray muted copy, low-contrast accent buttons, hardcoded dark/light classes breaking the opposite theme. |
 | **Realistic Content & All 4 States** | Domain-accurate names, numbers, dates, and microcopy (zero Lorem Ipsum / "Item 1"); `populated`, `loading`, `empty`, and `error` PNGs inspected visually with zero state bleed. | Placeholder text, identical repeated rows, missing or broken skeleton/empty/error UI. |
-| **Artifact, Mobile & CSP Integrity** | `audit.json` reports `"passed": true`: zero unauthorized external URLs, zero console/page errors, zero broken images, zero horizontal overflow, mobile targets `>= 44×44px`, and `mobileToolbarOk: true` verified on `canvas-overview-mobile.png`. | Blocked Google Fonts/Lucide CDN links, clipped sidebars, cramped mobile toolbar. |
+| **Artifact, Mobile & CSP Integrity** | `audit.json` reports `"passed": true`: zero unauthorized external URLs, zero console/page/request errors, zero CSSOM isolation or duplicate-ID/artboard/shell violations, zero broken images or empty `0×0` SVGs, zero horizontal overflow, mobile targets `>= 44×44px` (`tinyTargets: []`), and `mobileToolbarOk: true` verified on `canvas-overview-mobile.png`. | Blocked Google Fonts/Lucide CDN links, unscoped CSS bleed, clipped sidebars, tiny mobile buttons, cramped mobile toolbar. |
 
 ---
 

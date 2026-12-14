@@ -12,7 +12,7 @@ Lock down information architecture, visual theme, tab layouts, iconography, typo
 
 **Violating the letter of these gates is violating their spirit.**
 
-**Bundled Resources:** Read `assets/canvas-shell.html`, `scripts/render_mock.py`, `references/critique-rubric.md`, and `references/critic-prompt.md` from this skill's directory (or via your runtime's skill-resource tool) before building. Optionally combine with `ui-design-craft` and `data-visualization-craft` if installed in your runtime.
+**Bundled Resources:** Read `assets/canvas-shell.html`, `scripts/render_mock.py`, `scripts/assemble_canvas.py`, `references/critique-rubric.md`, `references/critic-prompt.md`, and `references/theme-designer-prompt.md` (when using the opt-in parallel theming mode) from this skill's directory (or via your runtime's skill-resource tool) before building. Optionally combine with `ui-design-craft` and `data-visualization-craft` if installed in your runtime.
 
 ---
 
@@ -47,14 +47,34 @@ Before mocking, inspect any existing workspace/codebase for brand tokens, routes
 Do NOT build the full multi-page/multi-tab UI screens until you have rendered **Style Mocks** to lock in the visual theme, visually verified them yourself, and received user approval on the theme direction.
 </HARD-GATE>
 
-Before drafting main pages, confirm whether the user wants **Web (desktop), Mobile, or Both** versions for the style mocks and upcoming full screens (so style tiles showcase the right tab bar, density, and touch ergonomics from the start). Then build a **Style Mock Canvas** (`<name>-style-mocks.html`, starting from `assets/canvas-shell.html`):
-- **Artboards:** Create **2–3 distinct style tile artboards** side by side on the canvas (e.g., `style-a`, `style-b`, `style-c`), or **1** detailed style tile if the user supplied an exact existing brand palette/design system to match—framed for Web, Mobile, or Both per the user's choice.
+Before drafting main pages, confirm whether the user wants **Web (desktop), Mobile, or Both** versions for the style mocks and upcoming full screens (so style tiles showcase the right tab bar, density, and touch ergonomics from the start).
+
+- **Choose Exploration Mode (Opt-In 4-Agent Parallel vs. Default Single-Agent):**
+  - If the user already supplied an exact existing brand palette/design system to match, **skip** the parallel opt-in and build **1** detailed exact-match style tile directly.
+  - Otherwise (greenfield / open-ended visual exploration), when your runtime supports subagents, **ask the user** whether they want to:
+    1. **Spin up 4 parallel design agents** (one dedicated agent per direction: `style-a`..`style-d` via `references/theme-designer-prompt.md`) — *tradeoff:* stronger visual divergence and deeper per-tile craft, at higher token usage; OR
+    2. **Use the default single-agent pass** (`2–3` distinct style tiles: `style-a`, `style-b`, `style-c`) — faster and lower token cost.
+  - **Graceful Fallback:** On single-agent runtimes without subagent support—or if the user declines—fall back seamlessly to the default single-agent `2–3` style tile flow.
+
+Then build a **Style Mock Canvas** (`<name>-style-mocks.html`, starting from `assets/canvas-shell.html`):
+- **Artboards:** Create **2–3 distinct style tile artboards** side by side (`style-a`, `style-b`, `style-c`) in the default single-agent pass, **4** style tile artboards (`style-a`..`style-d`, arranged 2×2 via `.canvas-world.has-rows` + `.canvas-row`) in the opt-in parallel pass, or **1** detailed tile when matching an existing brand system—framed for Web, Mobile, or Both per the user's choice.
 - **Each Style Tile MUST showcase (with live Light + Dark `--mock-*` token support via the studio toolbar):**
   1. **Color Palette Swatches:** Background, surface, subtle, border, primary/secondary/muted ink, accent, and semantic status tokens (with hex/token labels).
   2. **Typography Scale & Rhythm:** Display headline, section heading, body copy, metadata (`>= 12px` floor), and `tabular-nums` metric sample.
   3. **Tab Bar & Icon Specimen:** A real sample of the planned tab/nav bar (top/sidebar for Web, bottom tab bar for Mobile, or both) using unified inline `<svg viewBox="0 0 24 24">` icons (one stroke weight, `linecap="round"`, `linejoin="round"`, paired with labels).
   4. **Core Primitives & Domain Vignette:** Primary/secondary/ghost buttons, input field, badge/pill, card elevation/border treatment, and one compact realistic product snippet so the theme feels tangible—not an abstract swatch sheet.
-- **Self-Render & Verify First:** Run `scripts/render_mock.py` on `<name>-style-mocks.html`, inspect `audit.json` (WCAG contrast, overlaps, CSP, mobile toolbar) and open `canvas-overview.png`, `canvas-overview-mobile.png`, and every `focus-<style>-<theme>.png` with your image-viewing tool. Revise anything weak before presenting.
+- **Opt-In 4-Agent Parallel Workflow (Only When User Opts In):**
+  1. **Pre-Assign 4 Orthogonal Briefs + Shared Parity Spec:** Before spawning agents, define 4 explicitly distinct aesthetic directions (`style-a`, `style-b`, `style-c`, `style-d`—contrasting neutral temperature, typography voice, density, surface/radius language, and accent temperature, with explicit sibling-avoidance guardrails) AND lock one shared **Style Tile Parity Spec** (identical device frame, product name, tab labels, required primitives, and realistic domain vignette copy/data) so comparisons stay apples-to-apples.
+  2. **Dispatch 4 Parallel Designers:** Spawn 4 parallel subagents using `references/theme-designer-prompt.md`. Each agent returns **only** a scoped `<style data-artboard-style="style-<x>">` block (all rules scoped to `[data-artboard="style-<x>"]`, with Light and Dark `--mock-*` token overrides on `[data-artboard="style-<x>"], [data-studio-root][data-mock-theme="light"] [data-artboard="style-<x>"]` and `[data-studio-root][data-mock-theme="dark"] [data-artboard="style-<x>"]`, zero global overrides) plus a single `<section data-artboard="style-<x>" ...>` fragment (with `style-<x>-*` prefixed IDs, inline 24×24 SVGs, `>= 12px` text, no dangling `data-nav-target`, CSP-safe).
+  3. **Handle Failures or Stalls Cleanly:** If any subagent fails, stalls, or returns a malformed fragment, retry once with a targeted fix, author that missing tile directly in the orchestrator, or proceed with the remaining completed tiles (adjusting `.canvas-row` grouping cleanly) and note the shortfall—never silently hang.
+  4. **Deterministic Orchestrator Merge (`scripts/assemble_canvas.py`):** Save each returned fragment (`style-a.html`..`style-d.html`) and assemble them into one `<name>-style-mocks.html` via:
+     ```bash
+     python3 <skill_dir>/scripts/assemble_canvas.py style-a.html style-b.html style-c.html style-d.html \
+       --title "<Product> — Style Mocks" \
+       --out <name>-style-mocks.html
+     ```
+     `assemble_canvas.py` deterministically validates fragment balance, rejects forbidden document/script tags and duplicate DOM/artboard IDs, wraps each `<section>` in `.artboard-shell[data-artboard-shell="style-<x>"]` inside `.canvas-world.has-rows` + `.canvas-row` (2×2 for 4 tiles, or clean fallback grouping), and injects all scoped `<style>` blocks into `<head>`.
+- **Self-Render & Verify First (Single QA Pass):** Run `scripts/render_mock.py` **once** on the merged `<name>-style-mocks.html` (never run Playwright separately inside each design subagent). Inspect `audit.json` (WCAG contrast in Light + Dark, CSSOM isolation `cssIsolationViolations`, `duplicateIds`, `duplicateArtboards`, `shellMismatches`, `tinyTargets`, `emptySvgs`, overlaps, overflow, CSP, mobile toolbar) and open `canvas-overview.png`, `canvas-overview-mobile.png`, and every `focus-<style>-<theme>.png` with your image-viewing tool against `references/critique-rubric.md`'s **Stage 2 Quick Check**. *(If unsure about visual divergence or craft across the tiles, also dispatch an independent read-only critic via `references/critic-prompt.md` before presenting.)* Fix any audit failures, visual defects, or accidental convergence before presenting.
 - **Lock Theme & Target Form Factor:** Present the Style Mock artifact and ask the user to:
   1. Pick a style direction (or blend elements—e.g., *"Palette from Style B + tab bar & density from Style A"*), AND
   2. Confirm whether the Stage 3 full pages should be **Web (desktop), Mobile, or Both**.
@@ -90,7 +110,7 @@ Read `references/critique-rubric.md` and `references/critic-prompt.md`. **Recomm
    ```bash
    python3 <skill_dir>/scripts/render_mock.py <mock.html> --out <tmp_or_scratch>/mock-qa
    ```
-   By default this captures desktop `canvas-overview.png`, mobile `375×812` `canvas-overview-mobile.png`, Light + Dark focus PNGs for every artboard, and `loading`/`empty`/`error` state PNGs, and outputs `audit.json` checking **CSP, console/page errors, overflow, `< 12px` text, programmatic WCAG 2.1 contrast (`>= 4.5:1` / `>= 3:1`), overlapping controls, live `data-nav-target` transitions, mobile touch targets, and mobile toolbar layout**.
+   By default this captures desktop `canvas-overview.png`, mobile `375×812` `canvas-overview-mobile.png`, 1:1 Light + Dark focus PNGs for every artboard, and `loading`/`empty`/`error` state PNGs on the first stateful artboard, and outputs `audit.json` checking **CSP, console/page/request errors, CSSOM scoping isolation, duplicate IDs/artboards, shell mismatches, overflow, `< 12px` text, programmatic WCAG 2.1 contrast (`>= 4.5:1` / `>= 3:1`), overlapping controls, empty SVGs, live `data-nav-target` transitions, mobile `>= 44×44px` touch targets, and mobile toolbar/popover layout**.
    *(If Playwright is unavailable, install via `pip install playwright && playwright install chromium`, or render locally and capture screenshots via your runtime's browser tool / headless Chrome.)*
 2. **Inspect Actual Pixels:** Open `canvas-overview.png`, `canvas-overview-mobile.png`, every `focus-<id>-<theme>.png`, and the state PNGs using your image-viewing tool (e.g., `view_file` / `Read`). Read `audit.json`.
 3. **Independent Critic Pass (Anti-Bias Gate):**
@@ -115,6 +135,7 @@ Deliver the full `.html` mock artifact to the user with:
 |---|---|
 | "User is in a hurry—offer to skip questions and guess" | Guessing wrong tabs/surface wastes time. Clarify misconceptions first; only use defaults if the user explicitly says so *after* seeing your assumptions. |
 | "Skip Style Mocks and build all main pages straight away—it's faster" | Re-theming 5 full pages after the user dislikes the vibe costs 3× more work than locking a Style Mock first. Render & lock the theme (and Web/Mobile scope) in Stage 2 first. |
+| "Auto-spawn 4 parallel theme agents without asking, or skip the Parity Spec" | Parallel design agents multiply token usage and converge on mismatched layouts unless opt-in, given 4 orthogonal briefs, and locked to one shared Parity Spec (and skipped for 1-tile brand matches). |
 | "I read the HTML/CSS carefully—skip rendering" | Static reading misses Tailwind specificity bugs, WCAG contrast failures, overlaps, broken nav targets, and bland composition. Render and inspect pixels. |
 | "Round 1 passed `audit.json`, so ship it without a critic pass" | Clean DOM audit ≠ strong UX or creative craft, and builders are biased toward their own first draft. Run the independent critic (`references/critic-prompt.md`). |
 | "Round 4 finished—ship it even though it still looks mediocre" | 4 rounds is a recommended budget, not a license to ship weak work. Show progress + gaps and ask the user for permission to run more rounds. |
@@ -124,6 +145,7 @@ Deliver the full `.html` mock artifact to the user with:
 - Writing HTML before confirming surface, tabs, content density, and visual direction
 - Offering "want me to just dive in?" before clearing open misconceptions
 - Building full multi-tab pages before rendering and locking Stage 2 Style Mocks (including Web vs. Mobile choice) with the user
+- Spawning 4 parallel theme agents without user opt-in, without orthogonal briefs + a shared Parity Spec, or merging unscoped CSS / colliding IDs across style tiles
 - Skipping the independent critic pass (`references/critic-prompt.md`) or shipping after 4 rounds when not confident without asking permission for more rounds
 - Using `https://fonts.googleapis.com`, `unpkg.com`, `cdn.jsdelivr.net`, or remote image URLs
 - Claiming a mock "looks great" or "creative" without inspecting fresh PNG renders via your image-viewing tool

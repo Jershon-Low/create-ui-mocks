@@ -47,7 +47,7 @@
     /* =========================================================================
        MOCK DESIGN TOKENS (Customize per product — Light + Dark isolated pairs)
        ========================================================================= */
-    [data-artboard] {
+    :where([data-artboard]) {
       --mock-bg: #f8f6f1;
       --mock-surface: #ffffff;
       --mock-subtle: #f1ede4;
@@ -66,7 +66,7 @@
       color: var(--mock-ink);
     }
 
-    [data-studio-root][data-mock-theme="dark"] [data-artboard] {
+    :where([data-studio-root][data-mock-theme="dark"] [data-artboard]) {
       --mock-bg: #151412;
       --mock-surface: #1e1c19;
       --mock-subtle: #282521;
@@ -429,6 +429,7 @@
     /* On narrow portrait phones, stack artboards vertically so each stays readable */
     @media (max-width: 640px) {
       .canvas-world,
+      .canvas-world.has-rows,
       .canvas-row {
         flex-direction: column;
         align-items: center;
@@ -450,7 +451,7 @@
       position: relative;
     }
 
-    .artboard-card:has([data-device="mobile"]) {
+    .artboard-card:has(> [data-device="mobile"]) {
       border-radius: 36px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 0 6px #23262e, 0 0 0 7px rgba(255, 255, 255, 0.14);
     }
@@ -886,9 +887,16 @@
         optionsTitle.textContent = projectTitle.textContent;
       }
 
+      const initialActiveAttr = root.getAttribute('data-active-artboard') || '';
+      const validInitialActive = shells.some(
+        (s) => s.getAttribute('data-artboard-shell') === initialActiveAttr
+      )
+        ? initialActiveAttr
+        : shells[0]?.getAttribute('data-artboard-shell') || '';
+
       const state = {
         mode: root.getAttribute('data-mode') || 'canvas',
-        activeId: shells[0]?.getAttribute('data-artboard-shell') || '',
+        activeId: validInitialActive,
         canvasZoom: 1,
         panX: 0,
         panY: 0,
@@ -979,6 +987,16 @@
         for (const shell of shells) {
           const isFocused = shell.getAttribute('data-artboard-shell') === state.activeId;
           shell.classList.toggle('is-focused', isFocused);
+          const card = shell.querySelector('.artboard-card');
+          if (card) {
+            if (state.mode === 'focus') {
+              card.removeAttribute('role');
+              card.removeAttribute('tabindex');
+            } else {
+              card.setAttribute('role', 'button');
+              card.setAttribute('tabindex', '0');
+            }
+          }
         }
 
         if (state.mode === 'canvas') {
@@ -1038,16 +1056,34 @@
         render();
       }
 
-      function focusArtboard(id) {
+      function focusArtboard(id, opts) {
         if (!shells.some((s) => s.getAttribute('data-artboard-shell') === id)) return;
         state.activeId = id;
         state.mode = 'focus';
         setMobileControlsOpen(false);
         render();
-        state.focusZoom = computeFitFocusZoom(id);
+        if (opts && typeof opts.zoom === 'number' && Number.isFinite(opts.zoom)) {
+          state.focusZoom = clamp(opts.zoom, 0.2, 2.5);
+        } else if (opts && opts.fit === false) {
+          state.focusZoom = 1;
+        } else {
+          state.focusZoom = computeFitFocusZoom(id);
+        }
         stage.scrollTop = 0;
         stage.scrollLeft = 0;
         render();
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const boardResizeObserver = new ResizeObserver(() => {
+          if (state.mode === 'focus') {
+            updateFocusSizer();
+          }
+        });
+        for (const shell of shells) {
+          const board = shell.querySelector('[data-artboard]');
+          if (board) boardResizeObserver.observe(board);
+        }
       }
 
       function showCanvas() {
@@ -1169,6 +1205,13 @@
 
       window.addEventListener('pointerup', handlePointerEnd);
       window.addEventListener('pointercancel', handlePointerEnd);
+      window.addEventListener('blur', () => {
+        activePointers.clear();
+        isDragging = false;
+        dragMoved = false;
+        pinchState = null;
+        stage.classList.remove('is-panning');
+      });
 
       // Wheel zoom in Canvas mode; Ctrl/Cmd+Wheel (pinch) zoom in Focus mode
       stage.addEventListener(
@@ -1277,6 +1320,10 @@
         showCanvas,
         focus: focusArtboard,
         fit: fitCanvas,
+        setFocusZoom: (z) => {
+          state.focusZoom = clamp(Number(z) || 1, 0.2, 2.5);
+          render();
+        },
         setTheme: (t) => {
           state.theme = t;
           render();
